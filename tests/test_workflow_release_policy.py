@@ -82,8 +82,8 @@ class ReleaseCalleeTest(unittest.TestCase):
         steps = document["jobs"]["plan"]["steps"]
         validate = step(steps, "Validate call inputs before any checkout")
         self.assertEqual(validate["env"]["RELEASE_TARGETS"], "${{ inputs.targets }}")
-        self.assertIn('(( ${#RELEASE_TARGETS} <= 1000 )) && [[ "$RELEASE_TARGETS" =~ ^[0-9A-Za-z._+,\\ -]*$ ]]'
-                      " || fail targets", validate["run"])
+        self.assertIn("(( ${#RELEASE_TARGETS} <= 1000 )) || fail targets", validate["run"])
+        self.assertIn('[[ "$RELEASE_TARGETS" =~ ^[0-9A-Za-z._+,\\ -]*$ ]] || fail targets', validate["run"])
         seal = step(steps, "Seal the release plan")
         self.assertEqual(seal["env"], {"RELEASE_TARGETS": "${{ inputs.targets }}"})
         self.assertIn('--targets "$RELEASE_TARGETS"', seal["run"])

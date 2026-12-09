@@ -68,7 +68,8 @@ jobs:
           unset ACTIONS_RUNTIME_TOKEN ACTIONS_CACHE_URL ACTIONS_RESULTS_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL GITHUB_TOKEN GH_TOKEN
           fail() { printf 'Invalid call input: %s\n' "$1" >&2; exit 1; }
           [[ "$KIT_SHA" =~ ^[0-9a-f]{40}$ && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]] || fail kit-sha
-          (( ${#RELEASE_TARGETS} <= 1000 )) && [[ "$RELEASE_TARGETS" =~ ^[0-9A-Za-z._+,\ -]*$ ]] || fail targets
+          (( ${#RELEASE_TARGETS} <= 1000 )) || fail targets
+          [[ "$RELEASE_TARGETS" =~ ^[0-9A-Za-z._+,\ -]*$ ]] || fail targets
           [[ "$GITHUB_REF" == refs/heads/* ]] || fail "event ref"
           [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || fail event
       - name: Check out the protected mod head
