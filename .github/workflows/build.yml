@@ -30,7 +30,7 @@ on:
 permissions: {}
 
 env:
-  MB_KIT_TREE_DIGEST: "sha256:0d24df165928b4f2b9428e0c9fa8328aceafc80f2227390373cd348440b69ad3"
+  MB_KIT_TREE_DIGEST: "sha256:337a5a80470f321dd4d74d138eb9154a937eac8b9afa03e5b9a89c953b1a099b"
 
 jobs:
   plan:

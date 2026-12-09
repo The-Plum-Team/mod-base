@@ -16,6 +16,11 @@ on:
         description: The mod-base commit the caller's guard job bound to this run
         required: true
         type: string
+      targets:
+        description: Release only the tags of these Minecraft versions, separated by spaces or commas (empty releases every tag)
+        required: false
+        type: string
+        default: ""
     outputs:
       plan-sha256:
         description: The SHA-256 of the sealed release plan
@@ -36,7 +41,7 @@ on:
 permissions: {}
 
 env:
-  MB_KIT_TREE_DIGEST: "sha256:0d24df165928b4f2b9428e0c9fa8328aceafc80f2227390373cd348440b69ad3"
+  MB_KIT_TREE_DIGEST: "sha256:337a5a80470f321dd4d74d138eb9154a937eac8b9afa03e5b9a89c953b1a099b"
 
 jobs:
   plan:
@@ -57,11 +62,14 @@ jobs:
         shell: bash
         env:
           KIT_SHA: ${{ inputs.kit-sha }}
+          RELEASE_TARGETS: ${{ inputs.targets }}
         run: |
           set -euo pipefail
           unset ACTIONS_RUNTIME_TOKEN ACTIONS_CACHE_URL ACTIONS_RESULTS_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL GITHUB_TOKEN GH_TOKEN
           fail() { printf 'Invalid call input: %s\n' "$1" >&2; exit 1; }
           [[ "$KIT_SHA" =~ ^[0-9a-f]{40}$ && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]] || fail kit-sha
+          (( ${#RELEASE_TARGETS} <= 1000 )) || fail targets
+          [[ "$RELEASE_TARGETS" =~ ^[0-9A-Za-z._+,\ -]*$ ]] || fail targets
           [[ "$GITHUB_REF" == refs/heads/* ]] || fail "event ref"
           [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || fail event
       - name: Check out the protected mod head
@@ -194,12 +202,15 @@ jobs:
       - name: Seal the release plan
         id: release
         shell: bash
+        env:
+          RELEASE_TARGETS: ${{ inputs.targets }}
         run: |
           set -euo pipefail
           unset ACTIONS_RUNTIME_TOKEN ACTIONS_CACHE_URL ACTIONS_RESULTS_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL GITHUB_TOKEN GH_TOKEN
           env -u PYTHONPATH PYTHONPATH="$GITHUB_WORKSPACE/kit/src" PYTHONSAFEPATH=1 PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 \
             python3 -P -m mod_base release plan --repo mod --release-config mod/scripts/ci/mod-base-release.json \
-            --generation "$RUNNER_TEMP/mb-generation" --output "$RUNNER_TEMP/mb-upload" --github-output "$GITHUB_OUTPUT"
+            --generation "$RUNNER_TEMP/mb-generation" --output "$RUNNER_TEMP/mb-upload" --github-output "$GITHUB_OUTPUT" \
+            --targets "$RELEASE_TARGETS"
       - name: Upload sealed outputs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

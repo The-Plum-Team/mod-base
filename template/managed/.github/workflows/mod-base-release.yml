@@ -18,6 +18,11 @@ on:
         required: true
         type: boolean
         default: false
+      targets:
+        description: Release only these Minecraft versions, separated by spaces or commas (empty releases every version)
+        required: false
+        type: string
+        default: ""
   schedule:
     - cron: "29 * * * *"
 
@@ -49,6 +54,7 @@ jobs:
     uses: The-Plum-Team/mod-base/.github/workflows/release.yml@{{PIN}} # {{VERSION}}
     with:
       kit-sha: ${{ needs.guard.outputs.kit-sha }}
+      targets: ${{ inputs.targets }}
 
   publish:
     name: Publish release

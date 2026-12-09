@@ -189,6 +189,10 @@ Integration-round amendments:
   `refresh-family` requires the recorded id to be the promotion's `selected_artifact_id`. The
   `publish.yml` family job passes `--selected-json "$RUNNER_TEMP/mb/selected.json"`, the file its
   `select` step wrote.
+* **Release target selection (CLI amendment to SPEC §2.2, v1.8.6).** `release plan` takes an
+  optional `--targets VERSIONS`, the Minecraft versions of the dispatch's `targets` input separated
+  by spaces or commas (`plan.parse_release_targets`); `run_plan` cuts the derived plan to their tags
+  (`plan.restrict_release_plan`) before sealing it. Empty, the default, plans every tag.
 * **Templating.** `templating.PLACEHOLDERS` gains `color_scheme`, the `<meta name="color-scheme">`
   value: `dark` for a dark-only theme, `dark light` when `theme.light` is set (SPEC §6.2).
 * **Consistent listings (v0.9.1).** GitHub's listings are eventually consistent while the listed run

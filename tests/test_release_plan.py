@@ -19,9 +19,10 @@ from pathlib import Path
 from mod_base.errors import MbError
 from mod_base.model.canonical import canonical_json, canonical_sha256
 from mod_base.release.config import validate_release_config
-from mod_base.release.plan import (ASSETS_DIRECTORY, MAX_RELEASE_ASSETS, PLAN_NAME, admit_release,
-                                   derive_release_plan, github_asset_name, plan_digest, read_changelog, read_version,
-                                   released_commit, seal_release, validate_release_plan)
+from mod_base.release.plan import (ASSETS_DIRECTORY, MAX_RELEASE_ASSETS, MAX_RELEASE_TARGETS, PLAN_NAME,
+                                   admit_release, derive_release_plan, github_asset_name, parse_release_targets,
+                                   plan_digest, read_changelog, read_version, released_commit, restrict_release_plan,
+                                   seal_release, validate_release_plan)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 RELEASE = FIXTURES / "release"
@@ -291,6 +292,46 @@ class DeriveTests(Case):
     def test_a_derived_plan_is_deterministic(self) -> None:
         world = self.world("config-quick-skin.json")
         self.assertEqual(canonical_json(world.derive()), canonical_json(world.derive()))
+
+
+class TargetTests(Case):
+    """A dispatch that releases only some Minecraft versions: the complete plan, cut to their tags."""
+
+    def test_only_the_named_targets_are_kept_exactly_as_the_complete_plan_holds_them(self) -> None:
+        full = self.world("config-quick-skin.json").derive()
+        plan = restrict_release_plan(full, ("1.21.3", "1.20.1"))
+        self.assertEqual([tag["tag"] for tag in plan["tags"]], ["mc1.20.1-v4.0.0", "mc1.21.3-v4.0.0"])
+        self.assertEqual(plan["tags"], [tag for tag in full["tags"] if tag["minecraft"] in {"1.20.1", "1.21.3"}])
+        self.assertEqual(set(plan["lanes"]), {lane for tag in plan["tags"] for lane in tag["lanes"]})
+        self.assertEqual(plan["lanes"], {lane: full["lanes"][lane] for lane in plan["lanes"]})
+        self.assertEqual({key: value for key, value in plan.items() if key not in ("tags", "lanes")},
+                         {key: value for key, value in full.items() if key not in ("tags", "lanes")})
+        self.assertNotEqual(plan_digest(plan), plan_digest(full))
+        self.assertIs(validate_release_plan(plan), plan)
+        self.assertEqual(len(full["tags"]), 17, "restricting never changes the complete plan")
+
+    def test_no_targets_is_the_complete_plan(self) -> None:
+        full = self.world("config-quick-skin.json").derive()
+        self.assertIs(restrict_release_plan(full, ()), full)
+
+    def test_a_target_of_no_tag_or_a_single_tag_release_is_refused(self) -> None:
+        full = self.world("config-quick-skin.json").derive()
+        self.rejects(restrict_release_plan, full, ("1.21.3", "9.9"), message="names no target of this release: 9.9")
+        (self.root / "single").mkdir()
+        single = World(self.root / "single").derive()
+        self.rejects(restrict_release_plan, single, ("1.20.1",), message="cannot publish only some targets")
+
+    def test_the_input_names_minecraft_versions_separated_by_spaces_or_commas(self) -> None:
+        self.assertEqual(parse_release_targets(""), ())
+        self.assertEqual(parse_release_targets("  "), ())
+        self.assertEqual(parse_release_targets("26.4"), ("26.4",))
+        self.assertEqual(parse_release_targets(" 26.4, 1.21.1 ,1.20.1  1.21-pre1"),
+                         ("26.4", "1.21.1", "1.20.1", "1.21-pre1"))
+        for value, message in (("26.4 26.4", "names a target twice"), ("26.4;x", "$.targets[0]"),
+                               ("-26.4", "$.targets[0]"),
+                               (" ".join(f"1.{index}" for index in range(MAX_RELEASE_TARGETS + 1)), "more than")):
+            with self.subTest(value=value[:40]):
+                self.rejects(parse_release_targets, value, message=message)
 
 
 class VersionTests(Case):
@@ -583,7 +624,7 @@ class PlanCommandTests(Case):
     version the generation fixture names), the generation directory ``ci select-generation
     --with-build`` writes, a sealed output and the job's outputs."""
 
-    def run_plan(self, world: World, **environ: str) -> tuple[dict[str, str], Path]:
+    def run_plan(self, world: World, targets: str = "", **environ: str) -> tuple[dict[str, str], Path]:
         import argparse
         from unittest import mock
 
@@ -596,7 +637,7 @@ class PlanCommandTests(Case):
         config.write_bytes(canonical_json(world.config))
         output, github_output = self.root / "sealed", self.root / "github-output"
         args = argparse.Namespace(repo=world.repo, release_config=config, generation=self.root, output=output,
-                                  github_output=github_output)
+                                  github_output=github_output, targets=targets)
         environ = {"GITHUB_REPOSITORY": world.config["repository"], "MOD_BASE_KIT_SHA": kit["sha"],
                    "MB_KIT_TREE_DIGEST": kit["tree_digest"],
                    "GITHUB_SHA": world.generation["identity"]["tested_sha"], **environ}
@@ -614,6 +655,20 @@ class PlanCommandTests(Case):
         self.assertEqual(plan["kit"], {key: identity[key] for key in ("sha", "version", "tree_digest")})
         self.assertEqual((outputs["version"], outputs["environment"]), (VERSION, world.config["environment"]))
         self.assertEqual(outputs["tags"], " ".join(tag["tag"] for tag in plan["tags"]))
+
+    def test_the_plan_job_seals_only_the_targets_it_is_given(self) -> None:
+        world = self.world("config-quick-skin.json")
+        outputs, sealed = self.run_plan(world, targets="1.21.3")
+        plan = admit_release(sealed, plan_sha256=outputs["plan_sha256"])
+        self.assertEqual(outputs["tags"], "mc1.21.3-v4.0.0")
+        self.assertEqual(sorted(plan["lanes"]), ["fabric-1.21.3", "neoforge-1.21.3"])
+        self.assertEqual(sorted(path.name for path in (sealed / ASSETS_DIRECTORY).iterdir()), ["mc1.21.3-v4.0.0"])
+
+    def test_the_plan_job_refuses_a_target_it_cannot_release(self) -> None:
+        for targets in ("9.9", "1.21.3 1.21.3", "1.21.3;x"):
+            with self.subTest(targets=targets):
+                self.rejects(self.run_plan, self.world("config-quick-skin.json"), targets=targets)
+                self.assertFalse((self.root / "sealed").exists())
 
     def test_the_plan_job_refuses_another_kit_or_commit(self) -> None:
         for name, value in (("MOD_BASE_KIT_SHA", "5" * 40), ("MB_KIT_TREE_DIGEST", "sha256:" + "6" * 64),

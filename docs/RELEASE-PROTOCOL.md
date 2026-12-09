@@ -18,6 +18,10 @@ A mod names its own tag shape. A mod with one release tag per version (`v{versio
 Release holding every lane; a mod with one tag per Minecraft target (`mc{minecraft}-v{version}`)
 gets one GitHub Release per target, each holding that target's lanes. Either way one dispatch
 publishes the whole version, and every tag is created at the released commit by the release itself.
+A mod with one tag per target may instead release only some targets, for a change that reaches only
+them (a new Minecraft version): the dispatch's `targets` input names their Minecraft versions, and
+the plan keeps exactly their tags and lanes, with the bytes the complete plan holds for them. The
+other targets get no tag, release or marketplace file of that version.
 
 ## Lessons this design keeps
 
@@ -55,7 +59,8 @@ These come from the three native pipelines it replaces and from the Quick Skin 4
 ## Jobs
 
 The managed caller `mod-base-release.yml` runs on `workflow_dispatch` of the default branch only,
-with input `publish` (`false` rehearses, `true` publishes), and on an hourly schedule that only
+with inputs `publish` (`false` rehearses, `true` publishes) and `targets` (the Minecraft versions to
+release, separated by spaces or commas; empty releases every target), and on an hourly schedule that only
 finishes pending releases. Dispatches and the schedule hold separate concurrency groups
 (`mod-base-release-workflow_dispatch`, `mod-base-release-schedule`), never cancelled, so the schedule
 never takes a pending dispatch's place; the finish job skips its hour while a dispatch still runs,
@@ -81,7 +86,7 @@ verifies the kit of that pin. Each step receives only its own credential through
 
 | Command | Step |
 | --- | --- |
-| `release plan --repo DIR --release-config FILE --generation DIR --output DIR --github-output F` | in `plan`, after `ci subject --producer generation`, `ci plan` and `ci select-generation --with-build`: derives `mod-base.release.plan` from the generation, its verified bundle and the protected release config, and seals it with exactly the production files it names; outputs `plan_sha256`, `version` and `tags` |
+| `release plan --repo DIR --release-config FILE --generation DIR --output DIR --github-output F [--targets VERSIONS]` | in `plan`, after `ci subject --producer generation`, `ci plan` and `ci select-generation --with-build`: derives `mod-base.release.plan` from the generation, its verified bundle and the protected release config, keeps only the tags of the Minecraft versions `--targets` names when it names any (refusing a version no tag has, and a config whose one tag holds every lane), and seals it with exactly the production files it names; outputs `plan_sha256`, `version` and `tags` |
 | `release admit --plan-sha256 HEX --output DIR` | first step of `publish`: downloads this run attempt's sealed plan artifact by numeric id, checks its digest and size, admits the plan and every asset again (size, SHA-256, SHA-1, SHA-512), requires the plan's digest to be the one the plan job output and the default branch to be still at the released commit |
 | `release github --plan DIR` | `publish`: refuses a tag that already names another commit, then creates or resumes one draft release per tag with its assets, the plan itself as `mod-base-release-plan.json` and an empty ledger; each tag is created at the released commit only when its release is published |
 | `release upload --plan DIR --marketplace modrinth\|curseforge` | `publish`: uploads every lane of the plan to one marketplace, one at a time in version and loader order; each row's intent reaches the ledger before its file is sent |

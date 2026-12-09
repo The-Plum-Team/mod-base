@@ -31,7 +31,8 @@ from mod_base.model import grammar
 from mod_base.release import publish
 from mod_base.release.config import load_release_config
 from mod_base.release.plan import (MAX_RELEASE_ASSETS, MAX_RELEASE_ASSET_BYTES, admit_release, derive_release_plan,
-                                   plan_digest, released_commit, seal_release)
+                                   parse_release_targets, plan_digest, released_commit, restrict_release_plan,
+                                   seal_release)
 
 #: What ``release admit`` extracts: the plan plus one file per asset.
 PLAN_EXTRACTION = ExtractionLimits(max_entries=MAX_RELEASE_ASSETS + 1,
@@ -59,6 +60,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
                       help="the output of `ci select-generation --with-build`")
     plan.add_argument("--output", type=cli.PATH, required=True, metavar="DIR")
     plan.add_argument("--github-output", type=cli.PATH, required=True, metavar="FILE")
+    plan.add_argument("--targets", default="", metavar="VERSIONS",
+                      help="publish only the tags of these Minecraft versions, separated by spaces or commas "
+                           "(empty: every tag)")
     plan.set_defaults(handler=run_plan)
 
     admit = verbs.add_parser("admit", help="download and admit this run attempt's sealed plan")
@@ -107,6 +111,7 @@ def _github(environ: Mapping[str, str], *, writable: bool) -> tuple[HttpsTranspo
 
 def run_plan(args: argparse.Namespace) -> int:
     environ = cli.environ()
+    targets = parse_release_targets(args.targets)
     generation_dir = args.generation
     generation = validate_generation(read_json(generation_dir / "generation.json", label="generation.json",
                                                max_bytes=MAX_GENERATION_BYTES))
@@ -118,12 +123,15 @@ def run_plan(args: argparse.Namespace) -> int:
            "tree_digest": _required(environ, "MB_KIT_TREE_DIGEST")}
     plan = derive_release_plan(generation=generation, bundle=generation_dir / "build", config=config,
                                config_sha256=config_sha256, repo=args.repo, kit=kit)
+    plan = restrict_release_plan(plan, targets)
     if released_commit(plan) != grammar.require_sha1(_required(environ, "GITHUB_SHA"), "GITHUB_SHA"):
         raise MbError("the generation covers another commit than this run", reason="release")
     seal_release(args.output, plan=plan, bundle=generation_dir / "build")
     cli.write_github_output(args.github_output, {"plan_sha256": plan_digest(plan), "version": plan["version"],
                                                  "tags": " ".join(tag["tag"] for tag in plan["tags"]),
                                                  "environment": config["environment"]})
+    if targets:
+        print(f"Only the targets {' '.join(targets)} are released")
     print(f"Release {plan['version']}: {len(plan['tags'])} tag(s), "
           f"{sum(len(tag['assets']) for tag in plan['tags'])} file(s), plan {plan_digest(plan)}")
     return 0

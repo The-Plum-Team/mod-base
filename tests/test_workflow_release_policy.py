@@ -73,6 +73,25 @@ class ReleaseCalleeTest(unittest.TestCase):
         self.assertEqual(upload["with"]["name"], "mb-rel-plan--${{ github.run_id }}--a${{ github.run_attempt }}")
         self.assertEqual(sum(1 for item in steps if str(item.get("uses", "")).startswith("actions/upload-artifact@")), 1)
 
+    def test_the_targets_input_reaches_the_plan_only_through_the_environment(self) -> None:
+        document = callee()
+        inputs = document["on"]["workflow_call"]["inputs"]
+        self.assertEqual(set(inputs), {"kit-sha", "targets"})
+        self.assertEqual((inputs["targets"]["type"], inputs["targets"]["required"], inputs["targets"]["default"]),
+                         ("string", "false", ""))
+        steps = document["jobs"]["plan"]["steps"]
+        validate = step(steps, "Validate call inputs before any checkout")
+        self.assertEqual(validate["env"]["RELEASE_TARGETS"], "${{ inputs.targets }}")
+        self.assertIn("(( ${#RELEASE_TARGETS} <= 1000 )) || fail targets", validate["run"])
+        self.assertIn('[[ "$RELEASE_TARGETS" =~ ^[0-9A-Za-z._+,\\ -]*$ ]] || fail targets', validate["run"])
+        seal = step(steps, "Seal the release plan")
+        self.assertEqual(seal["env"], {"RELEASE_TARGETS": "${{ inputs.targets }}"})
+        self.assertIn('--targets "$RELEASE_TARGETS"', seal["run"])
+        users = [item["name"] for item in steps if "inputs.targets" in str(item)]
+        self.assertEqual(users, ["Validate call inputs before any checkout", "Seal the release plan"])
+        for item in steps:
+            self.assertNotIn("inputs.", str(item.get("run", "")), item["name"])
+
     def test_it_hands_the_caller_the_environment_of_the_release_config(self) -> None:
         document = callee()
         outputs = document["on"]["workflow_call"]["outputs"]
@@ -106,6 +125,15 @@ class ReleaseCallerTest(unittest.TestCase):
         self.assertEqual(jobs["guard"]["with"], {"callees": workflow.REL_GUARD_CALLEES})
         self.assertEqual(jobs["plan"]["uses"], f"The-Plum-Team/mod-base/{workflow.REL_CALLEE_WORKFLOW}@{PIN}")
         self.assertEqual(jobs["plan"]["permissions"], workflow.REL_JOB_PERMISSIONS["plan"])
+
+    def test_a_dispatch_may_name_the_targets_it_releases(self) -> None:
+        document = caller()
+        inputs = document["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(set(inputs), {"publish", "targets"})
+        self.assertEqual((inputs["targets"]["type"], inputs["targets"]["required"], inputs["targets"]["default"]),
+                         ("string", "false", ""))
+        self.assertEqual(document["jobs"]["plan"]["with"],
+                         {"kit-sha": "${{ needs.guard.outputs.kit-sha }}", "targets": "${{ inputs.targets }}"})
 
     def test_the_guard_admits_the_release_caller_on_its_two_events_only(self) -> None:
         text = GUARD.read_text(encoding="utf-8")
