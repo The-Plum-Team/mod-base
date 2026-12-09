@@ -5,6 +5,28 @@ Every release lists what changes for mods: document kinds and schema versions, t
 rewrites. A reader of release N accepts `schema_version` N and N-1 of every kind; within one
 `schema_version` only optional fields are ever added.
 
+## v1.8.6
+
+Minor release: a release may publish only some Minecraft targets. A mod moves from v1.8.5 to v1.8.6
+with an ordinary pin bump; nothing changes for a dispatch that names no targets.
+
+- Every release published every target, so a change that reaches one target only (Quick Skin adding
+  Minecraft 26.4) could only ship by uploading an unchanged new version for every other target.
+  The managed `mod-base-release.yml` takes an optional `targets` input, the Minecraft versions to
+  release separated by spaces or commas, which reaches the kit callee `release.yml` as its new
+  optional `targets` input and `release plan` as `--targets`. The plan is the complete plan cut to
+  those tags and their lanes (`restrict_release_plan`): same version, changelog and bytes. A
+  version no tag has, the same version twice, and a config whose one tag holds every lane
+  (`tags.group` `all`) are refused before anything is sealed. Empty, the default, plans exactly
+  what v1.8.5 did.
+- Compatibility: no document kind, schema version or field changes; a restricted plan is an
+  ordinary `mod-base.release.plan` v1 with fewer tags. `ADAPTER_API`, `BUILD_ADAPTER_API` 1,
+  `pixel_metrics_version` 1 and the Pillow lock are those of v1.8.5. The managed
+  `mod-base-release.yml` changes (the new input); its jobs, steps and permissions do not.
+- Upgrade: bump the pin to v1.8.6 (`python3 scripts/ci/mod_base_kit.py bump --to v1.8.6`). To
+  release only some targets, dispatch `mod-base release` with `targets`, for example
+  `gh workflow run mod-base-release.yml -f publish=false -f targets=26.4`.
+
 ## v1.8.5
 
 Patch release: a release reaches a CurseForge project that asks for the sides a file runs on. A

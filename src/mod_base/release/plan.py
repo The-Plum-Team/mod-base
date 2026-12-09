@@ -589,6 +589,46 @@ def derive_release_plan(*, generation: dict[str, Any], bundle: Path, config: dic
     return validate_release_plan(plan)
 
 
+#: Minecraft versions one release may select: at most one per tag.
+MAX_RELEASE_TARGETS = MAX_RELEASE_TAGS
+
+
+def parse_release_targets(value: str, *, path: str = "$.targets") -> tuple[str, ...]:
+    """The Minecraft versions of a release dispatch's ``targets`` input: separated by spaces or
+    commas, each a Minecraft version of the grammar, none twice. Empty selects every target."""
+
+    check(isinstance(value, str) and len(value) <= 64 * MAX_RELEASE_TARGETS, path, "must be a bounded string")
+    targets = tuple(item for item in re.split(r"[\s,]+", value) if item)
+    check(len(targets) <= MAX_RELEASE_TARGETS, path, f"names more than {MAX_RELEASE_TARGETS} targets")
+    for index, target in enumerate(targets):
+        _MINECRAFT(target, f"{path}[{index}]")
+    check(len(set(targets)) == len(targets), path, "names a target twice")
+    return targets
+
+
+def restrict_release_plan(plan: dict[str, Any], targets: tuple[str, ...]) -> dict[str, Any]:
+    """The part of ``plan`` that publishes only the tags of the Minecraft versions ``targets``
+    names, with their lanes; every other field unchanged, so the version, changelog and assets of
+    each kept tag are exactly those of the complete plan. No targets returns ``plan`` itself.
+    Refuses a plan whose one tag holds every lane (``tags.group`` ``all``) and a target that is the
+    Minecraft version of no tag. The tags left out are not published by this release."""
+
+    validate_release_plan(plan)
+    if not targets:
+        return plan
+    check(all(tag["minecraft"] is not None for tag in plan["tags"]), "$.targets",
+          "a release whose one tag holds every lane cannot publish only some targets")
+    known = {tag["minecraft"] for tag in plan["tags"]}
+    missing = [target for target in targets if target not in known]
+    check(not missing, "$.targets", f"names no target of this release: {' '.join(missing)}"[:200])
+    selected = set(targets)
+    restricted = copy.deepcopy(plan)
+    restricted["tags"] = [tag for tag in restricted["tags"] if tag["minecraft"] in selected]
+    kept = {lane for tag in restricted["tags"] for lane in tag["lanes"]}
+    restricted["lanes"] = {lane: entry for lane, entry in restricted["lanes"].items() if lane in kept}
+    return validate_release_plan(restricted)
+
+
 # -- The sealed release ---------------------------------------------------------------------------
 
 

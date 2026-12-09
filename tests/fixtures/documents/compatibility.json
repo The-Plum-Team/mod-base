@@ -1,8 +1,8 @@
 {
   "baseline": {
-    "commit": "2a584f40e5f670fb11b8f48f2a1b7310b0b6ba01",
-    "source_sha256": "839e571055d8a3b9cd01c519a35d81bc070531025697ab9747803b946d19bab5",
-    "tag": "v1.8.4"
+    "commit": "be9487dddc34dba7e4457003dac13d77fefd6359",
+    "source_sha256": "0931bd1fd973b60b8c000b197b9a60df50aa8762691e47fd001e6395cb08c302",
+    "tag": "v1.8.5"
   },
   "kinds": {
     "mod-base.build": {

@@ -913,7 +913,7 @@ canonical bytes (`plan_digest`), which the plan job outputs and the ledger binds
 | `identity`, `mode`, `generation_sha256` | the released commit's identity and the generation (`full` or `reuse`) it came from |
 | `config_sha256`, `kit` | the release config and the kit that planned it |
 | `version`, `changelog` | the version and its notes (`text`, `sha256`) |
-| `tags` | each tag with its `name`, `minecraft` (null for one tag of all lanes), `lanes` and `assets` (`path`, `filename`, `size`, `sha256`, `sha1`, `sha512`, `lane`; null for an SBOM) |
+| `tags` | each tag with its `name`, `minecraft` (null for one tag of all lanes), `lanes` and `assets` (`path`, `filename`, `size`, `sha256`, `sha1`, `sha512`, `lane`; null for an SBOM); every tag of the config, or (since v1.8.6) only the tags of the Minecraft versions the dispatch's `targets` names, with `lanes` cut to theirs |
 | `lanes` | each lane's `tag` and its rendered `modrinth` and `curseforge` metadata; the `curseforge` metadata holds `environments` (since v1.8.5) only when the config names them, so a plan of a config without them is the plan v1.8.4 writes |
 
 ## Release ledger data v1
